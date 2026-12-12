@@ -1,3 +1,16 @@
+from flask import Flask
+import threading
+
+app = Flask(__name__)
+
+@app.route('/')
+def home():
+    return "Bot is alive"
+
+def run_web():
+    app.run(host="0.0.0.0", port=10000)
+
+threading.Thread(target=run_web, daemon=True).start()
 # V166 - Telegram Bot for Exness MT5
 # Owner: 9075375859
 # Coefficient 2.2 x 3 Steps | 5 Micros | Max Stake = Balance / 8.04
