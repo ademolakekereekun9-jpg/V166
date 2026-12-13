@@ -23,7 +23,7 @@ from telegram.ext import Application, CommandHandler, CallbackQueryHandler, Cont
 # --- PUT YOUR NEW TOKEN HERE FROM BotFather ---
 TOKEN = "9229639508:AAHy7DMxgZH6Q3rWNlJAiNcgltypExpVQcs"
 OWNER_ID = 9075375859
-GROUP_LINK = "https:https://t.me/naC66hU4ZjVk"
+GROUP_LINK = "https://t.me/naC66hU4ZjVk"
 RENEWAL_USD = 20
 RENEWAL_NGN = 30000
 
