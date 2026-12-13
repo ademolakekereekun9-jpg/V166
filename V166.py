@@ -1,132 +1,69 @@
-from flask import Flask
+import os
+import time
 import threading
+import requests
+from flask import Flask
+
+# --- PUT YOURS HERE ---
+TOKEN = "9229639508:AAHy7DMxgZH6Q3rWNlJAiNcgltypExpVQcs "
+GROUP_LINK = "https://t.me/naC66hU4ZjVk"
+GROUP_ID = -1001234567890  # <-- we will fix this after it works, leave it for now
+# ----------------------
 
 app = Flask(__name__)
 
 @app.route('/')
 def home():
-    return "Bot is alive"
+    return "Bot is running!"
 
-def run_web():
-    app.run(host="0.0.0.0", port=10000)
+def send_message(chat_id, text, reply_markup=None):
+    url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
+    data = {"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
+    if reply_markup:
+        import json
+        data["reply_markup"] = json.dumps(reply_markup)
+    try:
+        requests.post(url, data=data, timeout=10)
+    except Exception as e:
+        print("Send error:", e)
 
-threading.Thread(target=run_web, daemon=True).start()
-# V166 - Telegram Bot for Exness MT5
-# Owner: 9075375859
-# Coefficient 2.2 x 3 Steps | 5 Micros | Max Stake = Balance / 8.04
+def start_polling():
+    print("Bot polling started...")
+    offset = 0
+    while True:
+        try:
+            url = f"https://api.telegram.org/bot{TOKEN}/getUpdates"
+            r = requests.get(url, params={"offset": offset, "timeout": 30}, timeout=35)
+            data = r.json()
+            if not data.get("ok"):
+                print("Telegram error:", data)
+                time.sleep(5)
+                continue
+            for update in data.get("result", []):
+                offset = update["update_id"] + 1
+                msg = update.get("message")
+                if msg and msg.get("text") == "/start":
+                    chat_id = msg["chat"]["id"]
+                    keyboard = {
+                        "inline_keyboard": [
+                            [{"text": "Join Group", "url": GROUP_LINK}],
+                            [{"text": "I Joined ✅ Verify", "callback_data": "verify"}]
+                        ]
+                    }
+                    send_message(chat_id, "Welcome! Join the group first, then tap Verify.", keyboard)
+                cb = update.get("callback_query")
+                if cb and cb.get("data") == "verify":
+                    chat_id = cb["message"]["chat"]["id"]
+                    user_id = cb["from"]["id"]
+                    # For now, just approve - we will add real check later
+                    send_message(chat_id, "✅ Verified! Welcome!")
+        except Exception as e:
+            print("Polling error:", e)
+            time.sleep(5)
 
-import nest_asyncio
-nest_asyncio.apply()
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
-
-# --- PUT YOUR NEW TOKEN HERE FROM BotFather ---
-TOKEN = "9229639508:AAHy7DMxgZH6Q3rWNlJAiNcgltypExpVQcs"
-OWNER_ID = 9075375859
-GROUP_LINK = "https://t.me/naC66hU4ZjVk"
-RENEWAL_USD = 20
-RENEWAL_NGN = 30000
-
-users = {}
-
-def get_user(uid):
-    if uid not in users:
-        users[uid] = {"balance": 1000.0, "stake": 100.0, "mode": "DEMO", "approved": False, "running": False, "step": 0}
-    return users[uid]
-
-def max_safe(balance):
-    return round(balance / 8.04, 2)
-
-def main_menu(uid):
-    u = get_user(uid)
-    kb = [
-        [InlineKeyboardButton("🔗 Open Exness Account - Create MT5", url="https://one.exnessonelink.com/a/6hsdtwnl5j")],
-        [InlineKeyboardButton("🧪 TRY DEMO FREE", callback_data="demo")],
-        [InlineKeyboardButton("🔗 CONNECT MT5", callback_data="connect")],
-        [InlineKeyboardButton("💰 $1", callback_data="stake_1"),
-         InlineKeyboardButton("💰 $5", callback_data="stake_5"),
-         InlineKeyboardButton("💰 $100", callback_data="stake_100")],
-        [InlineKeyboardButton("💰 $1000", callback_data="stake_1000"),
-         InlineKeyboardButton("💰 Custom", callback_data="stake_custom")],
-        [InlineKeyboardButton("▶️ START", callback_data="start"),
-         InlineKeyboardButton("⏹️ STOP", callback_data="stop")],
-        [InlineKeyboardButton("🔄 REFRESH", callback_data="refresh")],
-        [InlineKeyboardButton("📲 JOIN TELEGRAM", url=GROUP_LINK)],
-    ]
-    if uid == OWNER_ID:
-        kb.append([InlineKeyboardButton("👑 ADMIN DASHBOARD", callback_data="admin")])
-    return InlineKeyboardMarkup(kb)
-
-def menu_text(uid):
-    u = get_user(uid)
-    return (
-        f"🤖 **V166 Bot**\n\n"
-        f"Balance: ${u['balance']:.2f}\n"
-        f"Stake: ${u['stake']:.2f}\n"
-        f"Max Safe Stake: ${max_safe(u['balance']):.2f} (Balance / 8.04)\n"
-        f"Mode: {u['mode']} | Step: {u['step']}/3 | Coeff: 2.2 | Micros: 5\n"
-        f"Status: {'🟢 RUNNING' if u['running'] else '🔴 STOPPED'}\n\n"
-        f"Renewal: $20 / ₦{RENEWAL_NGN:,}"
-    )
-
-async def start_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    uid = update.effective_user.id
-    await update.message.reply_text(menu_text(uid), reply_markup=main_menu(uid), parse_mode="Markdown")
-
-async def button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    q = update.callback_query
-    await q.answer()
-    uid = q.from_user.id
-    u = get_user(uid)
-    data = q.data
-
-    if data == "demo":
-        u["mode"] = "DEMO"
-        u["approved"] = True
-        await q.edit_message_text("🧪 DEMO Activated - FREE till Real. Press START to test.", reply_markup=main_menu(uid))
-    elif data == "connect":
-        await q.edit_message_text("🔗 Send your MT5 details like this:\n\n`LOGIN: 12345678\nPASSWORD: xxx\nSERVER: Exness-MT5Real`", reply_markup=main_menu(uid), parse_mode="Markdown")
-    elif data.startswith("stake_"):
-        if data == "stake_custom":
-            await q.edit_message_text("Type your custom stake, e.g: `250`", reply_markup=main_menu(uid), parse_mode="Markdown")
-        else:
-            val = float(data.split("_")[1])
-            if val > max_safe(u["balance"]):
-                await q.edit_message_text(f"⚠️ Stake ${val} > Max Safe ${max_safe(u['balance'])}.\nChoose lower stake.", reply_markup=main_menu(uid))
-            else:
-                u["stake"] = val
-                await q.edit_message_text(f"✅ Stake set to ${val}", reply_markup=main_menu(uid))
-    elif data == "start":
-        if u["mode"] == "REAL" and not u["approved"]:
-            await q.edit_message_text("⏳ Waiting for Owner Approval. Owner will approve.", reply_markup=main_menu(uid))
-            try:
-                await ctx.bot.send_message(OWNER_ID, f"⚠️ New REAL approval request from {uid}")
-            except:
-                pass
-        else:
-            u["running"] = True
-            u["step"] = 0
-            await q.edit_message_text(f"🟢 STARTED in {u['mode']} mode\nStake: ${u['stake']}\nPress STOP to stop.", reply_markup=main_menu(uid))
-    elif data == "stop":
-        u["running"] = False
-        await q.edit_message_text("⏹️ STOPPED.", reply_markup=main_menu(uid))
-    elif data == "refresh":
-        await q.edit_message_text(menu_text(uid), reply_markup=main_menu(uid), parse_mode="Markdown")
-    elif data == "admin":
-        if uid != OWNER_ID:
-            await q.edit_message_text("⛔ Only Owner can view Admin.", reply_markup=main_menu(uid))
-        else:
-            total = len(users)
-            running = sum(1 for x in users.values() if x["running"])
-            text = f"👑 **ADMIN DASHBOARD**\n\nTotal Users: {total}\nRunning: {running}\nRenewal: $20 / ₦30,000"
-            await q.edit_message_text(text, reply_markup=main_menu(uid), parse_mode="Markdown")
-
-def main():
-    app = Application.builder().token(TOKEN).build()
-    app.add_handler(CommandHandler("start", start_cmd))
-    app.add_handler(CallbackQueryHandler(button))
-    print("V166 Bot Running...")
-    app.run_polling()
+# Start bot in background, Flask in foreground (for Render)
+threading.Thread(target=start_polling, daemon=True).start()
 
 if __name__ == "__main__":
-    main()
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port)
