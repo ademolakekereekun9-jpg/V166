@@ -1,14 +1,26 @@
-import os
+import os, threading
 import yfinance as yf
 import pandas as pd
+from flask import Flask
 from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
 
 TOKEN = os.getenv("BOT_TOKEN", "")
 TELEGRAM_GROUP = "https://t.me/naC66hU4ZjVk"
 ADMIN_URL = "https://your-app.streamlit.app"
-
 bot_running = False
+
+# --- FAKE WEBSITE FOR RENDER FREE ---
+app_flask = Flask(__name__)
+@app_flask.route("/")
+def home():
+    return "V166 Bot Alive - OK"
+@app_flask.route("/health")
+def health():
+    return "OK"
+def run_flask():
+    port = int(os.environ.get("PORT", 10000))
+    app_flask.run(host="0.0.0.0", port=port)
 
 def kb():
     return ReplyKeyboardMarkup([
@@ -40,10 +52,7 @@ def get_signal():
         return f"Error: {e}", 0
 
 async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "👋 Welcome to My Gold Radar - V166\n\n▶️ START - Start scanning\n⏹️ STOP - Stop bot\n🔄 REFRESH - Latest signal\n👥 JOIN - Join group\n📊 ADMIN DASHBOARD - Open Streamlit\n💳 SUBSCRIPTION - $20 / 30 days",
-        reply_markup=kb()
-    )
+    await update.message.reply_text("👋 Welcome to My Gold Radar - V166\n\n▶️ START - Start scanning\n⏹️ STOP - Stop bot\n🔄 REFRESH - Latest signal\n👥 JOIN - Join group\n📊 ADMIN DASHBOARD - Open Streamlit\n💳 SUBSCRIPTION - $20 / 30 days", reply_markup=kb())
 
 async def handle_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     global bot_running
@@ -69,7 +78,8 @@ async def handle_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("Choose a button below 👇", reply_markup=kb())
 
 def main():
-    print("V166 Bot Running on Render... Token set:", "YES" if TOKEN else "NO")
+    print("V166 Bot Running - Token:", "YES" if TOKEN else "NO")
+    threading.Thread(target=run_flask, daemon=True).start()
     app = ApplicationBuilder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start_cmd))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_buttons))
