@@ -10,7 +10,6 @@ TELEGRAM_GROUP = "https://t.me/naC66hU4ZjVk"
 ADMIN_URL = "https://your-app.streamlit.app"
 bot_running = False
 
-# --- FAKE WEBSITE FOR RENDER FREE ---
 app_flask = Flask(__name__)
 @app_flask.route("/")
 def home():
