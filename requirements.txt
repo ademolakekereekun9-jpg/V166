@@ -1,7 +1,2 @@
-streamlit
-yfinance
-pandas
-python-telegram-bot==20.7
-requests
-Flask
-nest_asyncio
+python-telegram-bot==13.15
+Flask==2.3.3
