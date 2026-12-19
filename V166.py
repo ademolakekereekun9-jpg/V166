@@ -3,11 +3,15 @@ import telebot
 from telebot import types
 from flask import Flask
 from threading import Thread
+import time
 
 app = Flask(__name__)
 @app.route('/')
 def home():
-    return "V166 Bot is alive!"
+    return "V166 Bot is alive! 24/7"
+@app.route('/ping')
+def ping():
+    return "pong"
 def run_web():
     port = int(os.environ.get("PORT", 10000))
     app.run(host="0.0.0.0", port=port)
@@ -16,7 +20,9 @@ Thread(target=run_web, daemon=True).start()
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "PUT_YOUR_BOT_TOKEN_HERE")
 ADMIN_ID = 9075375859
 EXNESS_LINK = "https://one.exnessonelink.com/a/6hsdtwnl5j"
-TELEGRAM_GROUP_LINK = "https://t.me/"
+
+# ✅ YOUR REAL TELEGRAM GROUP LINK
+TELEGRAM_GROUP_LINK = "https://t.me/naC66hU4ZjVk"
 
 bot = telebot.TeleBot(BOT_TOKEN)
 
@@ -31,7 +37,6 @@ state = {
 def max_safe_stake():
     return round(state["balance"] / 8.04, 2)
 
-# FIX 1: ADMIN NEVER SHOWS AS VIP
 def dashboard_text(user_id=None):
     is_vip = False
     if user_id and user_id in state["users"] and user_id != ADMIN_ID:
@@ -46,6 +51,16 @@ def dashboard_text(user_id=None):
         f"Status: {'🟢 RUNNING' if state['status']=='RUNNING' else '🔴 STOPPED'}\n\n"
         f"Renewal: {'FREE - VIP ⭐' if is_vip else state['renewal']}"
     )
+
+def safe_edit(chat_id, msg_id, text, reply_markup):
+    try:
+        bot.edit_message_text(text, chat_id, msg_id, reply_markup=reply_markup)
+    except Exception as e:
+        if "message is not modified" not in str(e):
+            try:
+                bot.send_message(chat_id, text, reply_markup=reply_markup)
+            except:
+                pass
 
 def main_keyboard(user_id):
     is_admin = (user_id == ADMIN_ID)
@@ -67,7 +82,7 @@ def main_keyboard(user_id):
         types.InlineKeyboardButton("⏹️ STOP", callback_data="stop"),
     )
     kb.add(types.InlineKeyboardButton("🔄 REFRESH", callback_data="refresh"))
-    kb.add(types.InlineKeyboardButton("📱 JOIN TELEGRAM", url=TELEGRAM_GROUP_LINK))
+    kb.add(types.InlineKeyboardButton("📱 JOIN TELEGRAM GROUP", url=TELEGRAM_GROUP_LINK))
     if is_admin:
         kb.add(types.InlineKeyboardButton("👑 ADMIN DASHBOARD", callback_data="admin"))
     return kb
@@ -88,7 +103,6 @@ def admin_keyboard():
     kb.add(types.InlineKeyboardButton("⬅️ Back to My Dashboard", callback_data="back_dashboard"))
     return kb
 
-# FIX 2: ADMIN NOT IN LIST - CAN'T BLOCK/VIP YOURSELF
 def users_keyboard():
     kb = types.InlineKeyboardMarkup(row_width=1)
     found = False
@@ -100,7 +114,7 @@ def users_keyboard():
         if u.get("vip"):
             kb.add(types.InlineKeyboardButton(f"⭐ VIP ✅ {name} - Tap to REMOVE VIP", callback_data=f"vipoff_{uid}"))
         else:
-            kb.add(types.InlineKeyboardButton(f"⭐ {name} - Tap to GIVE VIP (Free, No Link)", callback_data=f"vipon_{uid}"))
+            kb.add(types.InlineKeyboardButton(f"⭐ {name} - Tap to GIVE VIP", callback_data=f"vipon_{uid}"))
         if u.get("blocked"):
             kb.add(types.InlineKeyboardButton(f"🚫 BLOCKED - {name} - Tap to UNBLOCK", callback_data=f"unblock_{uid}"))
         else:
@@ -112,12 +126,12 @@ def users_keyboard():
     return kb
 
 def admin_text():
-    total = len([u for uid in state["users"] if uid != ADMIN_ID])
+    total = len([uid for uid in state["users"] if uid != ADMIN_ID])
     blocked = sum(1 for uid, u in state["users"].items() if uid != ADMIN_ID and u.get("blocked"))
     vip = sum(1 for uid, u in state["users"].items() if uid != ADMIN_ID and u.get("vip"))
     return (
         f"👑 ADMIN DASHBOARD\n\n"
-        f"Total Users: {total} (Admin not counted)\n"
+        f"Total Users: {total}\n"
         f"VIP / Family: {vip} ⭐\n"
         f"Blocked: {blocked}\n"
         f"Balance: ${state['balance']:.2f}\n"
@@ -132,45 +146,31 @@ WELCOME_TEXT = (
     "👋 Welcome to My Gold Radar!\n\n"
     "HOW TO START:\n"
     "1️⃣ STEP 1: Tap 'Open Exness Account' - Create account with MY link ONLY\n"
-    "If you use another link, bot will NOT work.\n"
     "2️⃣ Inside Exness, Create MT5 Account\n"
     "3️⃣ STEP 2: Tap 'CONNECT MT5' and send Login, Password & Server\n"
     "4️⃣ Choose Stake, tap START\n\n"
-    "🧪 No account yet? Tap TRY DEMO FREE"
+    "🧪 No account yet? Tap TRY DEMO FREE\n"
+    "📱 Join our group for signals!"
 )
+WELCOME_VIP = "⭐ You have VIP ACCESS!\nYou do NOT need Exness link or subscription.\nJust choose Stake and tap START ✅"
 
-WELCOME_VIP = (
-    "⭐ You have VIP ACCESS!\n\n"
-    "You do NOT need Exness link.\n"
-    "You do NOT need to pay subscription.\n"
-    "You can use the bot FREE.\n\n"
-    "Just choose Stake and tap START ✅"
-)
-
-# FIX 3: ADMIN AUTO-CLEARS VIP ON /start
 @bot.message_handler(commands=['start'])
 def start_cmd(message):
     uid = message.from_user.id
     old = state["users"].get(uid, {})
     if uid == ADMIN_ID:
-        vip = False
-        blocked = False
+        vip = False; blocked = False
     else:
-        vip = old.get("vip", False)
-        blocked = old.get("blocked", False)
+        vip = old.get("vip", False); blocked = old.get("blocked", False)
     state["users"][uid] = {
         "name": message.from_user.first_name or "User",
         "username": "@" + (message.from_user.username or "no_username"),
-        "blocked": blocked,
-        "vip": vip
+        "blocked": blocked, "vip": vip
     }
     if blocked:
         bot.send_message(message.chat.id, "⛔ You are blocked. Contact Admin.")
         return
-    if vip:
-        bot.send_message(message.chat.id, WELCOME_VIP)
-    else:
-        bot.send_message(message.chat.id, WELCOME_TEXT)
+    bot.send_message(message.chat.id, WELCOME_VIP if vip else WELCOME_TEXT)
     bot.send_message(message.chat.id, dashboard_text(uid), reply_markup=main_keyboard(uid))
     bot.send_message(message.chat.id, "Use the buttons below 👇", reply_markup=bottom_keyboard())
 
@@ -180,13 +180,14 @@ def callbacks(call):
     chat_id = call.message.chat.id
     user_id = call.from_user.id
     is_admin = (user_id == ADMIN_ID)
+    try: bot.answer_callback_query(call.id)
+    except: pass
 
     if data == "admin":
         if not is_admin:
             bot.answer_callback_query(call.id, "❌ Admin Only", show_alert=True)
             return
-        bot.edit_message_text(admin_text(), chat_id, call.message.message_id, reply_markup=admin_keyboard())
-        bot.answer_callback_query(call.id)
+        safe_edit(chat_id, call.message.message_id, admin_text(), admin_keyboard())
         return
 
     if data.startswith("vipon_"):
@@ -195,10 +196,9 @@ def callbacks(call):
         if target == ADMIN_ID: return
         if target in state["users"]:
             state["users"][target]["vip"] = True
-            try: bot.send_message(target, "⭐ Congratulations! Admin gave you VIP ACCESS ✅\nYou no longer need Exness link or subscription. Send /start to see your VIP dashboard.")
+            try: bot.send_message(target, "⭐ Admin gave you VIP ACCESS ✅\nSend /start")
             except: pass
-            bot.answer_callback_query(call.id, f"Gave VIP to {state['users'][target]['name']} ⭐")
-            bot.edit_message_text("👥 USERS LIST - Tap to Block / VIP 👇", chat_id, call.message.message_id, reply_markup=users_keyboard())
+            safe_edit(chat_id, call.message.message_id, "👥 USERS LIST - Tap to Block / VIP 👇", users_keyboard())
         return
 
     if data.startswith("vipoff_"):
@@ -206,10 +206,9 @@ def callbacks(call):
         target = int(data.replace("vipoff_", ""))
         if target in state["users"]:
             state["users"][target]["vip"] = False
-            try: bot.send_message(target, "Your VIP access was removed. You now need Exness link + subscription.")
+            try: bot.send_message(target, "Your VIP was removed.")
             except: pass
-            bot.answer_callback_query(call.id, f"Removed VIP from {state['users'][target]['name']}")
-            bot.edit_message_text("👥 USERS LIST - Tap to Block / VIP 👇", chat_id, call.message.message_id, reply_markup=users_keyboard())
+            safe_edit(chat_id, call.message.message_id, "👥 USERS LIST - Tap to Block / VIP 👇", users_keyboard())
         return
 
     if data.startswith("block_"):
@@ -218,10 +217,9 @@ def callbacks(call):
         if target == ADMIN_ID: return
         if target in state["users"]:
             state["users"][target]["blocked"] = True
-            try: bot.send_message(target, "⛔ You have been blocked by Admin.")
+            try: bot.send_message(target, "⛔ Blocked by Admin.")
             except: pass
-            bot.answer_callback_query(call.id, f"Blocked {state['users'][target]['name']} 🚫")
-            bot.edit_message_text("👥 USERS LIST - Tap to Block / VIP 👇", chat_id, call.message.message_id, reply_markup=users_keyboard())
+            safe_edit(chat_id, call.message.message_id, "👥 USERS LIST - Tap to Block / VIP 👇", users_keyboard())
         return
 
     if data.startswith("unblock_"):
@@ -229,46 +227,36 @@ def callbacks(call):
         target = int(data.replace("unblock_", ""))
         if target in state["users"]:
             state["users"][target]["blocked"] = False
-            try: bot.send_message(target, "✅ You have been unblocked. Send /start")
+            try: bot.send_message(target, "✅ Unblocked. Send /start")
             except: pass
-            bot.answer_callback_query(call.id, f"Unblocked {state['users'][target]['name']} ✅")
-            bot.edit_message_text("👥 USERS LIST - Tap to Block / VIP 👇", chat_id, call.message.message_id, reply_markup=users_keyboard())
+            safe_edit(chat_id, call.message.message_id, "👥 USERS LIST - Tap to Block / VIP 👇", users_keyboard())
         return
 
     if data == "adm_users":
         if not is_admin: return
         bot.send_message(chat_id, "👥 USERS LIST - Tap to Block / VIP 👇", reply_markup=users_keyboard())
-        bot.answer_callback_query(call.id)
         return
-
     if data == "adm_stats":
         if not is_admin: return
         bot.send_message(chat_id, admin_text())
-        bot.answer_callback_query(call.id)
         return
-
     if data == "adm_broadcast":
         if not is_admin: return
         state["pending_broadcast"] = True
         bot.send_message(chat_id, "📢 BROADCAST\n\nSend the message you want to send to ALL users now.")
-        bot.answer_callback_query(call.id)
         return
-
     if data == "adm_renewal":
         if not is_admin: return
         bot.send_message(chat_id, "💰 SET RENEWAL\n\nSend: `RENEWAL $25 / ₦35,000`")
-        bot.answer_callback_query(call.id)
         return
-
     if data == "back_dashboard":
-        bot.edit_message_text(dashboard_text(user_id), chat_id, call.message.message_id, reply_markup=main_keyboard(user_id))
-        bot.answer_callback_query(call.id)
+        safe_edit(chat_id, call.message.message_id, dashboard_text(user_id), main_keyboard(user_id))
         return
 
     if data == "start":
         is_vip = state["users"].get(user_id, {}).get("vip", False) if user_id != ADMIN_ID else True
         if not is_vip and not state["mt5_connected"] and state["mode"] != "DEMO":
-            bot.answer_callback_query(call.id, "⚠️ Connect MT5 first or Try DEMO FREE. VIP users are exempt.", show_alert=True)
+            bot.answer_callback_query(call.id, "⚠️ Connect MT5 first or Try DEMO FREE.", show_alert=True)
             return
         state["status"] = "RUNNING"
         bot.answer_callback_query(call.id, "Bot STARTED 🟢")
@@ -279,10 +267,9 @@ def callbacks(call):
         bot.answer_callback_query(call.id, "Refreshed 🔄")
     elif data == "demo":
         state["mode"] = "DEMO"; state["balance"] = 1000.00; state["status"] = "STOPPED"
-        bot.answer_callback_query(call.id, "DEMO Mode Activated - $1000 Demo Balance")
+        bot.answer_callback_query(call.id, "DEMO Mode Activated")
     elif data == "connect_mt5":
-        bot.send_message(chat_id, "🔗 STEP 2: CONNECT MT5\n\nDid you do STEP 1 with MY Exness link?\nIf YES, send:\n`LOGIN PASSWORD SERVER`", parse_mode="Markdown")
-        bot.answer_callback_query(call.id)
+        bot.send_message(chat_id, "🔗 STEP 2: CONNECT MT5\n\nSend:\n`LOGIN PASSWORD SERVER`", parse_mode="Markdown")
         return
     elif data.startswith("stake_"):
         if data == "stake_1": state["stake"] = 1
@@ -291,26 +278,20 @@ def callbacks(call):
         elif data == "stake_1000": state["stake"] = 1000
         elif data == "stake_custom":
             bot.send_message(chat_id, "Send your custom stake amount. Example: 50")
-            bot.answer_callback_query(call.id)
             return
         bot.answer_callback_query(call.id, f"Stake set to ${state['stake']}")
-    try:
-        bot.edit_message_text(dashboard_text(user_id), chat_id, call.message.message_id, reply_markup=main_keyboard(user_id))
-    except:
-        pass
+
+    safe_edit(chat_id, call.message.message_id, dashboard_text(user_id), main_keyboard(user_id))
 
 @bot.message_handler(func=lambda m: m.text == "📊 Get Signal")
 def get_signal(message):
     bot.reply_to(message, "📊 V166 SIGNAL\nPair: XAUUSD (GOLD)\nDirection: BUY\nEntry: 2650.00\nTP: 2660.00\nSL: 2645.00")
-
 @bot.message_handler(func=lambda m: m.text == "📈 MT5 Status")
 def mt5_status(message):
     bot.reply_to(message, f"📈 MT5 Status: {'Connected ✅' if state['mt5_connected'] else 'Not Connected ❌'}\nMode: {state['mode']}")
-
 @bot.message_handler(func=lambda m: m.text == "⚙️ Settings")
 def settings(message):
     bot.reply_to(message, f"⚙️ Settings\nBalance: ${state['balance']:.2f}\nStake: ${state['stake']:.2f}\nMode: {state['mode']}")
-
 @bot.message_handler(func=lambda m: m.text == "❓ Help")
 def help_cmd(message):
     bot.reply_to(message, WELCOME_TEXT)
@@ -332,8 +313,7 @@ def all_msg(message):
                 try:
                     bot.send_message(target, f"📢 ADMIN MESSAGE:\n\n{text}")
                     count += 1
-                except:
-                    pass
+                except: pass
             bot.reply_to(message, f"Broadcast sent to {count} users ✅")
             return
     try:
@@ -342,9 +322,13 @@ def all_msg(message):
             state["stake"] = amount
             bot.send_message(message.chat.id, dashboard_text(uid), reply_markup=main_keyboard(uid))
             return
-    except:
-        pass
+    except: pass
     bot.reply_to(message, "Use the buttons 👇", reply_markup=bottom_keyboard())
 
-print("V166 Bot running - My Gold Radar")
-bot.infinity_polling()
+print("V166 Bot running - 24/7")
+while True:
+    try:
+        bot.infinity_polling(timeout=60, long_polling_timeout=60)
+    except Exception as e:
+        print(f"Restarting bot: {e}")
+        time.sleep(5)
