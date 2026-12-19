@@ -31,9 +31,10 @@ state = {
 def max_safe_stake():
     return round(state["balance"] / 8.04, 2)
 
+# FIX 1: ADMIN NEVER SHOWS AS VIP
 def dashboard_text(user_id=None):
     is_vip = False
-    if user_id and user_id in state["users"]:
+    if user_id and user_id in state["users"] and user_id != ADMIN_ID:
         is_vip = state["users"][user_id].get("vip", False)
     vip_line = "⭐ VIP ACCESS - No Exness Link Needed ✅\n" if is_vip else ""
     return (
@@ -87,32 +88,36 @@ def admin_keyboard():
     kb.add(types.InlineKeyboardButton("⬅️ Back to My Dashboard", callback_data="back_dashboard"))
     return kb
 
-# EACH USER: 2 BUTTONS - BLOCK + VIP
+# FIX 2: ADMIN NOT IN LIST - CAN'T BLOCK/VIP YOURSELF
 def users_keyboard():
     kb = types.InlineKeyboardMarkup(row_width=1)
+    found = False
     for uid, u in list(state["users"].items()):
+        if uid == ADMIN_ID:
+            continue
+        found = True
         name = f"{u['name']} {u['username']}"
-        # VIP Button
         if u.get("vip"):
             kb.add(types.InlineKeyboardButton(f"⭐ VIP ✅ {name} - Tap to REMOVE VIP", callback_data=f"vipoff_{uid}"))
         else:
             kb.add(types.InlineKeyboardButton(f"⭐ {name} - Tap to GIVE VIP (Free, No Link)", callback_data=f"vipon_{uid}"))
-        # Block Button
         if u.get("blocked"):
             kb.add(types.InlineKeyboardButton(f"🚫 BLOCKED - {name} - Tap to UNBLOCK", callback_data=f"unblock_{uid}"))
         else:
             kb.add(types.InlineKeyboardButton(f"✅ {name} - Tap to BLOCK", callback_data=f"block_{uid}"))
         kb.add(types.InlineKeyboardButton("────────────", callback_data="adm_users"))
+    if not found:
+        kb.add(types.InlineKeyboardButton("No other users yet - only you (Admin)", callback_data="admin"))
     kb.add(types.InlineKeyboardButton("⬅️ Back to Admin", callback_data="admin"))
     return kb
 
 def admin_text():
-    total = len(state["users"])
-    blocked = sum(1 for u in state["users"].values() if u.get("blocked"))
-    vip = sum(1 for u in state["users"].values() if u.get("vip"))
+    total = len([u for uid in state["users"] if uid != ADMIN_ID])
+    blocked = sum(1 for uid, u in state["users"].items() if uid != ADMIN_ID and u.get("blocked"))
+    vip = sum(1 for uid, u in state["users"].items() if uid != ADMIN_ID and u.get("vip"))
     return (
         f"👑 ADMIN DASHBOARD\n\n"
-        f"Total Users: {total}\n"
+        f"Total Users: {total} (Admin not counted)\n"
         f"VIP / Family: {vip} ⭐\n"
         f"Blocked: {blocked}\n"
         f"Balance: ${state['balance']:.2f}\n"
@@ -142,20 +147,27 @@ WELCOME_VIP = (
     "Just choose Stake and tap START ✅"
 )
 
+# FIX 3: ADMIN AUTO-CLEARS VIP ON /start
 @bot.message_handler(commands=['start'])
 def start_cmd(message):
     uid = message.from_user.id
     old = state["users"].get(uid, {})
+    if uid == ADMIN_ID:
+        vip = False
+        blocked = False
+    else:
+        vip = old.get("vip", False)
+        blocked = old.get("blocked", False)
     state["users"][uid] = {
         "name": message.from_user.first_name or "User",
         "username": "@" + (message.from_user.username or "no_username"),
-        "blocked": old.get("blocked", False),
-        "vip": old.get("vip", False)
+        "blocked": blocked,
+        "vip": vip
     }
-    if state["users"][uid].get("blocked"):
+    if blocked:
         bot.send_message(message.chat.id, "⛔ You are blocked. Contact Admin.")
         return
-    if state["users"][uid].get("vip"):
+    if vip:
         bot.send_message(message.chat.id, WELCOME_VIP)
     else:
         bot.send_message(message.chat.id, WELCOME_TEXT)
@@ -177,10 +189,10 @@ def callbacks(call):
         bot.answer_callback_query(call.id)
         return
 
-    # --- VIP ON / OFF BY TAP ---
     if data.startswith("vipon_"):
         if not is_admin: return
         target = int(data.replace("vipon_", ""))
+        if target == ADMIN_ID: return
         if target in state["users"]:
             state["users"][target]["vip"] = True
             try: bot.send_message(target, "⭐ Congratulations! Admin gave you VIP ACCESS ✅\nYou no longer need Exness link or subscription. Send /start to see your VIP dashboard.")
@@ -203,6 +215,7 @@ def callbacks(call):
     if data.startswith("block_"):
         if not is_admin: return
         target = int(data.replace("block_", ""))
+        if target == ADMIN_ID: return
         if target in state["users"]:
             state["users"][target]["blocked"] = True
             try: bot.send_message(target, "⛔ You have been blocked by Admin.")
@@ -224,10 +237,7 @@ def callbacks(call):
 
     if data == "adm_users":
         if not is_admin: return
-        if not state["users"]:
-            bot.send_message(chat_id, "No users yet. Tell your family to send /start first, then they will appear here.")
-        else:
-            bot.send_message(chat_id, "👥 USERS LIST - Tap to Block / VIP 👇", reply_markup=users_keyboard())
+        bot.send_message(chat_id, "👥 USERS LIST - Tap to Block / VIP 👇", reply_markup=users_keyboard())
         bot.answer_callback_query(call.id)
         return
 
@@ -240,7 +250,7 @@ def callbacks(call):
     if data == "adm_broadcast":
         if not is_admin: return
         state["pending_broadcast"] = True
-        bot.send_message(chat_id, "📢 BROADCAST\n\nSend the message you want to send to ALL users now.\nJust type it as next message.")
+        bot.send_message(chat_id, "📢 BROADCAST\n\nSend the message you want to send to ALL users now.")
         bot.answer_callback_query(call.id)
         return
 
@@ -256,8 +266,7 @@ def callbacks(call):
         return
 
     if data == "start":
-        # VIP can start without MT5, normal users need DEMO or MT5
-        is_vip = state["users"].get(user_id, {}).get("vip", False)
+        is_vip = state["users"].get(user_id, {}).get("vip", False) if user_id != ADMIN_ID else True
         if not is_vip and not state["mt5_connected"] and state["mode"] != "DEMO":
             bot.answer_callback_query(call.id, "⚠️ Connect MT5 first or Try DEMO FREE. VIP users are exempt.", show_alert=True)
             return
@@ -319,6 +328,7 @@ def all_msg(message):
             state["pending_broadcast"] = False
             count = 0
             for target in list(state["users"].keys()):
+                if target == ADMIN_ID: continue
                 try:
                     bot.send_message(target, f"📢 ADMIN MESSAGE:\n\n{text}")
                     count += 1
